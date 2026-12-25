@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MedScan AI — ระบบวิเคราะห์โรคและประเมินอาการเบื้องต้น</title>
+    <!-- Google Fonts: Sarabun & Inter for crisp Thai/English medical UI -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Sarabun', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        medblue: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                        },
+                        medmint: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #f4f9fb;
+            color: #1e293b;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Custom Range Slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            border-radius: 5px;
+            background: linear-gradient(to right, #10b981 0%, #f59e0b 50%, #ef4444 100%);
+            outline: none;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 3px solid #0284c7;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+        }
+        /* Print Styles for 1-Page Medical Summary */
+        @media print {
+            @page {
+                size: A4 portrait;
+                margin: 10mm;
+            }
+            body {
+                background: #ffffff !important;
+                color: #000000 !important;
+                font-size: 11px !important;
+                line-height: 1.35 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-only {
+                display: block !important;
+            }
+            .print-card {
+                border: 1px solid #cbd5e1 !important;
+                box-shadow: none !important;
+                padding: 8px 10px !important;
+                margin-bottom: 8px !important;
+                break-inside: avoid;
+            }
+        }
+        .print-only {
+            display: none;
+        }
+        /* Subtle pulsing animation for Red Flag Banner */
+        @keyframes pulse-border {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45); }
+            50% { box-shadow: 0 0 0 8px rgba(220, 38, 38, 0); }
+        }
+        .emergency-pulse {
+            animation: pulse-border 2s infinite;
+        }
+    </style>
+</head>
+<body class="font-sans antialiased">
+
+    <!-- ==================== 1. EMERGENCY RED-FLAG BANNER (Hidden by default) ==================== -->
+    <div id="emergencyBanner" class="hidden no-print sticky top-0 z-50 bg-red-600 text-white px-4 py-3 shadow-lg emergency-pulse">
+        <div class="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div class="flex items-start sm:items-center gap-3">
+                <svg class="w-7 h-7 shrink-0 text-yellow-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/>
+                </svg>
+                <div>
+                    <p class="font-bold text-base sm:text-lg leading-tight">แจ้งเตือนฉุกเฉิน! พบสัญญาณเตือนอันตราย (Red Flags)</p>
+                    <p id="emergencyReasons" class="text-xs sm:text-sm text-red-100 mt-0.5">กรุณารีบเดินทางไปห้องฉุกเฉิน (ER) ที่ใกล้ที่สุด หรือโทรเรียกรถพยาบาล 1669 ทันที</p>
+                </div>
+            </div>
+            <a href="tel:1669" class="shrink-0 bg-white text-red-700 hover:bg-red-50 font-bold px-5 py-2.5 rounded-xl shadow flex items-center gap-2 transition text-sm sm:text-base">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 01-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.5v2.25z"/>
+                </svg>
+                โทร 1669 ทันที
+            </a>
+        </div>
+    </div>
+
+    <!-- ==================== HEADER & API SETTINGS ==================== -->
+    <header class="no-print bg-gradient-to-r from-medblue-600 to-medmint-600 text-white shadow-md">
+        <div class="max-w-5xl mx-auto px-4 py-5">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="bg-white/20 p-2.5 rounded-2xl backdrop-blur-sm">
+                        <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">MedScan AI</h1>
+                        <p class="text-xs sm:text-sm text-sky-100">ระบบวิเคราะห์โรคและประเมินอาการเบื้องต้น</p>
+                    </div>
+                </div>
+
+                <!-- Header Action Buttons -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="openHistoryModal()" class="bg-white/15 hover:bg-white/25 text-white px-3.5 py-2 rounded-xl text-sm font-medium flex items-center gap-1.5 transition backdrop-blur-sm">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                        ประวัติอาการ (<span id="historyCount">0</span>)
+                    </button>
+                    <button onclick="prepareAndPrint()" class="bg-white/15 hover:bg-white/25 text-white px-3.5 py-2 rounded-xl text-sm font-medium flex items-center gap-1.5 transition backdrop-blur-sm">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0110.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0l.229 2.523a1.125 1.125 0 01-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0021 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 00-1.913-.247M6.34 18H5.25A2.25 2.25 0 013 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 011.913-.247m10.5 0a48.536 48.536 0 00-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5zm-3 0h.008v.008H15V10.5z"/>
+                        </svg>
+                        พิมพ์ใบสรุปแพทย์
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== DISCLAIMER & API KEY BAR ==================== -->
+    <section class="no-print max-w-5xl mx-auto px-4 mt-4 space-y-3">
+        <!-- Disclaimer -->
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-start gap-3 text-amber-900 text-xs sm:text-sm">
+            <svg class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z"/>
+            </svg>
+            <p>
+                <strong>ข้อจำกัดความรับผิดชอบ:</strong> ผลการวิเคราะห์จากระบบ <strong>MedScan AI</strong> เป็นเพียงข้อมูลคัดกรองและให้ความรู้เบื้องต้นเท่านั้น <strong>ไม่ใช่การวินิจฉัยโรคจากแพทย์</strong> หากมีอาการรุนแรงหรือไม่มั่นใจ โปรดพบแพทย์ผู้เชี่ยวชาญโดยตรง
+            </p>
+        </div>
+
+        <!-- API Key & Mock Mode Config -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div class="flex-1 flex flex-col sm:flex-row sm:items-center gap-2">
+                <label for="apiKeyInput" class="text-xs sm:text-sm font-semibold text-slate-700 whitespace-nowrap flex items-center gap-1.5">
+                    <svg class="w-4 h-4 text-medblue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z"/>
+                    </svg>
+                    Gemini API Key:
+                </label>
+                <div class="flex-1 flex gap-2">
+                    <input type="password" id="apiKeyInput" placeholder="กรอก API Key (เก็บไว้เฉพาะในเครื่องคุณ)" class="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-medblue-500 focus:border-medblue-500 outline-none">
+                    <button onclick="saveApiKey()" class="bg-medblue-600 hover:bg-medblue-700 text-white text-xs sm:text-sm px-3.5 py-1.5 rounded-xl font-medium transition shrink-0">
+                        บันทึก Key
+                    </button>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 border-t md:border-t-0 md:border-l border-slate-200 pt-2.5 md:pt-0 md:pl-4">
+                <label class="inline-flex items-center cursor-pointer select-none">
+                    <input type="checkbox" id="mockModeToggle" class="sr-only peer" checked>
+                    <div class="relative w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-medmint-600"></div>
+                    <span class="ms-2.5 text-xs sm:text-sm font-semibold text-slate-700">โหมดทดสอบ (Mock Demo)</span>
+                </label>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== MAIN CONTENT (FORM) ==================== -->
+    <main class="no-print max-w-5xl mx-auto px-4 py-5 space-y-5">
+
+        <!-- CARD 1: ข้อมูลพื้นฐานและร่างกาย -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="bg-medblue-50 px-5 py-3.5 border-b border-medblue-100 flex items-center gap-2.5">
+                <span class="bg-medblue-600 text-white w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold">1</span>
+                <h2 class="font-bold text-slate-800 text-base sm:text-lg">ข้อมูลพื้นฐานและร่างกาย</h2>
+            </div>
+            <div class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">อายุ (ปี)</label>
+                    <input type="number" id="age" min="0" max="120" placeholder="เช่น 32" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medblue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">เพศ</label>
+                    <select id="gender" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medblue-500 outline-none bg-white">
+                        <option value="ชาย">ชาย</option>
+                        <option value="หญิง">หญิง</option>
+                        <option value="อื่นๆ">อื่นๆ / ไม่ระบุ</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">เชื้อชาติ</label>
+                    <input type="text" id="ethnicity" value="ไทย" placeholder="เช่น ไทย" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medblue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">ส่วนสูง (ซม.)</label>
+                    <input type="number" id="height" min="30" max="250" step="0.1" placeholder="เช่น 168" oninput="calculateBMI()" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medblue-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">น้ำหนัก (กก.)</label>
+                    <input type="number" id="weight" min="1" max="300" step="0.1" placeholder="เช่น 65" oninput="calculateBMI()" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medblue-500 outline-none">
+                </div>
+                <!-- Real-time BMI Box -->
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col justify-center">
+                    <span class="text-xs text-slate-500 font-medium">ค่าดัชนีมวลกาย (BMI มาตรฐานเอเชีย)</span>
+                    <div class="flex items-center gap-2 mt-1">
+                        <span id="bmiValue" class="text-xl font-bold text-slate-800">-</span>
+                        <span id="bmiBadge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600">รอข้อมูล</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- CARD 2: สัญญาณชีพ (Vital Signs) -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="bg-medmint-50 px-5 py-3.5 border-b border-medmint-100 flex items-center gap-2.5">
+                <span class="bg-medmint-600 text-white w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold">2</span>
+                <h2 class="font-bold text-slate-800 text-base sm:text-lg">สัญญาณชีพ (Vital Signs)</h2>
+            </div>
+            <div class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">อุณหภูมิร่างกาย (°C)</label>
+                    <input type="number" id="temp" step="0.1" min="30" max="45" placeholder="ปกติ 36.5 - 37.4" oninput="checkRedFlags()" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medmint-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">ความดันโลหิต (mmHg)</label>
+                    <div class="flex items-center gap-2">
+                        <input type="number" id="bpSys" placeholder="ตัวบน (Sys)" min="50" max="300" oninput="checkRedFlags()" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medmint-500 outline-none">
+                        <span class="font-bold text-slate-400">/</span>
+                        <input type="number" id="bpDia" placeholder="ตัวล่าง (Dia)" min="30" max="200" oninput="checkRedFlags()" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medmint-500 outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">อัตราการเต้นหัวใจ (BPM)</label>
+                    <input type="number" id="hr" min="20" max="250" placeholder="ปกติ 60 - 100" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medmint-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">ออกซิเจนปลายนิ้ว (SpO2 %)</label>
+                    <input type="number" id="spo2" min="50" max="100" placeholder="ปกติ 95 - 100" oninput="checkRedFlags()" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medmint-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">อัตราการหายใจ (ครั้ง/นาที)</label>
+                    <input type="number" id="rr" min="4" max="60" placeholder="ปกติ 12 - 20" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medmint-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">น้ำตาลในเลือด (DTX / mg/dL)</label>
+                    <input type="number" id="dtx" min="20" max="800" placeholder="ถ้ามี (เช่น 95)" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medmint-500 outline-none">
+                </div>
+            </div>
+        </section>
+
+        <!-- CARD 3: รายละเอียดอาการ OPQRST & Red Flags -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="bg-medblue-50 px-5 py-3.5 border-b border-medblue-100 flex items-center gap-2.5">
+                <span class="bg-medblue-600 text-white w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold">3</span>
+                <h2 class="font-bold text-slate-800 text-base sm:text-lg">รายละเอียดอาการตามหลัก OPQRST &amp; อาการเตือนอันตราย</h2>
+            </div>
+            <div class="p-5 space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">อาการสำคัญที่พบ <span class="text-red-500">*</span></label>
+                    <textarea id="chiefComplaint" rows="3" placeholder="อธิบายอาการที่รู้สึก ตำแหน่งที่เป็น ลักษณะอาการ (เช่น มีผื่นแดงคันที่แขนขวา เริ่มมีตุ่มน้ำใส หรือปวดศีรษะตุบๆ บริเวณขมับ)" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medblue-500 outline-none"></textarea>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">ระยะเวลาที่เป็น</label>
+                        <input type="text" id="duration" placeholder="เช่น 2 ชั่วโมง, 3 วัน, 1 สัปดาห์" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medblue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">รูปแบบการเกิดอาการ</label>
+                        <select id="onset" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medblue-500 outline-none bg-white">
+                            <option value="ค่อยๆ เป็น ค่อยๆ มากขึ้น">ค่อยๆ เป็น ค่อยๆ มากขึ้น</option>
+                            <option value="ฉับพลันทันที">ฉับพลันทันที</option>
+                            <option value="เป็นๆ หายๆ">เป็นๆ หายๆ</option>
+                        </select>
+                    </div>
+                </div>
+                <!-- Severity Slider -->
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <div class="flex justify-between items-center mb-2">
+                        <label for="severity" class="text-sm font-semibold text-slate-700">ระดับความรุนแรงของอาการ (0–10 Scale)</label>
+                        <span id="severityDisplay" class="text-lg font-bold text-medblue-700 bg-medblue-100 px-3 py-0.5 rounded-full">3 / 10</span>
+                    </div>
+                    <input type="range" id="severity" min="0" max="10" value="3" oninput="updateSeverityLabel(this.value)">
+                    <div class="flex justify-between text-xs text-slate-500 mt-1.5">
+                        <span>0 (ไม่ปวด/ปกติ)</span>
+                        <span>5 (ปานกลาง)</span>
+                        <span>10 (รุนแรงมากที่สุด)</span>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">ปัจจัยกระตุ้นที่ทำให้อาการแย่ลง</label>
+                        <input type="text" id="aggravating" placeholder="เช่น ขยับตัว, อากาศร้อน, หลังทานอาหาร" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medblue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">ปัจจัยที่ทำให้อาการดีขึ้น</label>
+                        <input type="text" id="relieving" placeholder="เช่น นอนพัก, ประคบเย็น, ทานยาแก้ปวด" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medblue-500 outline-none">
+                    </div>
+                </div>
+                <!-- Red Flag Checkboxes -->
+                <div class="bg-red-50 border border-red-200 rounded-xl p-4">
+                    <p class="text-sm font-bold text-red-800 mb-2.5 flex items-center gap-1.5">
+                        <svg class="w-4 h-4 text-red-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"/>
+                        </svg>
+                        อาการเตือนอันตราย (Red Flags) — ติ๊กหากพบอาการเหล่านี้:
+                    </p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-sm text-red-900">
+                        <label class="flex items-center gap-2 cursor-pointer p-2 bg-white rounded-lg border border-red-100 hover:bg-red-100/50 transition">
+                            <input type="checkbox" class="red-flag-cb w-4 h-4 accent-red-600" value="เจ็บแน่นหน้าอก" onchange="checkRedFlags()">
+                            <span>เจ็บแน่นหน้าอก</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer p-2 bg-white rounded-lg border border-red-100 hover:bg-red-100/50 transition">
+                            <input type="checkbox" class="red-flag-cb w-4 h-4 accent-red-600" value="หายใจลำบาก/หอบเหนื่อย" onchange="checkRedFlags()">
+                            <span>หายใจลำบาก / หอบเหนื่อย</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer p-2 bg-white rounded-lg border border-red-100 hover:bg-red-100/50 transition">
+                            <input type="checkbox" class="red-flag-cb w-4 h-4 accent-red-600" value="หน้ามืด/หมดสติ" onchange="checkRedFlags()">
+                            <span>หน้ามืด / หมดสติ</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer p-2 bg-white rounded-lg border border-red-100 hover:bg-red-100/50 transition">
+                            <input type="checkbox" class="red-flag-cb w-4 h-4 accent-red-600" value="ปากเบี้ยว/แขนขาอ่อนแรง" onchange="checkRedFlags()">
+                            <span>ปากเบี้ยว / แขนขาอ่อนแรง</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer p-2 bg-white rounded-lg border border-red-100 hover:bg-red-100/50 transition">
+                            <input type="checkbox" class="red-flag-cb w-4 h-4 accent-red-600" value="ชัก" onchange="checkRedFlags()">
+                            <span>มีอาการชัก</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer p-2 bg-white rounded-lg border border-red-100 hover:bg-red-100/50 transition">
+                            <input type="checkbox" class="red-flag-cb w-4 h-4 accent-red-600" value="อาเจียน/ถ่ายเป็นเลือด" onchange="checkRedFlags()">
+                            <span>อาเจียน / ถ่ายเป็นเลือด</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- CARD 4: ประวัติสุขภาพส่วนตัว พันธุกรรม และความเสี่ยง -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="bg-medmint-50 px-5 py-3.5 border-b border-medmint-100 flex items-center gap-2.5">
+                <span class="bg-medmint-600 text-white w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold">4</span>
+                <h2 class="font-bold text-slate-800 text-base sm:text-lg">ประวัติสุขภาพส่วนตัว พันธุกรรม และความเสี่ยง</h2>
+            </div>
+            <div class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">ประวัติการมีบุตร (จำนวนและช่วงอายุที่มีบุตร)</label>
+                    <input type="text" id="childrenHistory" placeholder="เช่น ไม่มีบุตร / มีบุตร 2 คน (ช่วงอายุ 26 และ 29 ปี)" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medmint-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">โรคประจำตัว / การเจ็บป่วยเดิม</label>
+                    <input type="text" id="underlying" placeholder="เช่น ความดันโลหิตสูง, เบาหวาน, หอบหืด หรือ ไม่มี" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medmint-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">ประวัติการแพ้ยาและอาหาร</label>
+                    <input type="text" id="allergies" placeholder="เช่น แพ้เพนิซิลลิน, แพ้อาหารทะเล หรือ ไม่แพ้" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medmint-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">โรคทางกรรมพันธุ์ในครอบครัว</label>
+                    <input type="text" id="familyHistory" placeholder="เช่น พ่อเป็นเบาหวาน, แม่เป็นมะเร็งเต้านม" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medmint-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">ประวัติการสูบบุหรี่ (สถานะ / อายุเริ่ม-เลิก)</label>
+                    <input type="text" id="smoking" placeholder="เช่น ไม่สูบ / สูบ 5 ปี (อายุ 20-25 ปี) เลิกแล้ว" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medmint-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">ประวัติการดื่มแอลกอฮอล์ (สถานะ / อายุเริ่ม-เลิก)</label>
+                    <input type="text" id="alcohol" placeholder="เช่น ไม่ดื่ม / ดื่มสังสรรค์บางครั้ง" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medmint-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">ยาและอาหารเสริมที่รับประทานอยู่ปัจจุบัน</label>
+                    <input type="text" id="medications" placeholder="ระบุชื่อและขนาด เช่น Amlodipine 5mg, วิตามินซี" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medmint-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">ประวัติการฉีดวัคซีนล่าสุด</label>
+                    <input type="text" id="vaccines" placeholder="เช่น วัคซีนไข้หวัดใหญ่ ปี 2568" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medmint-500 outline-none">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-sm font-medium text-slate-700 mb-1">ประวัติการสัมผัสความเสี่ยงและสิ่งแวดล้อม</label>
+                    <input type="text" id="exposure" placeholder="เช่น การเดินทางล่าสุด, สัมผัสสารเคมี/ฝุ่นควัน/ยาฆ่าแมลง, แมลงสัตว์กัดต่อย, คนรอบข้างมีอาการเดียวกัน" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-medmint-500 outline-none">
+                </div>
+            </div>
+        </section>
+
+        <!-- CARD 5: อัปโหลดรูปภาพและวงจุดอาการ -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="bg-medblue-50 px-5 py-3.5 border-b border-medblue-100 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <span class="bg-medblue-600 text-white w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z"/>
+                        </svg>
+                    </span>
+                    <h2 class="font-bold text-slate-800 text-base sm:text-lg">อัปโหลดรูปภาพอาการ (สูงสุด 8 รูป)</h2>
+                </div>
+                <span id="imageCounter" class="text-xs sm:text-sm font-bold text-medblue-700 bg-white px-3 py-1 rounded-full border border-medblue-200">0 / 8 รูป</span>
+            </div>
+            <div class="p-5 space-y-4">
+                <!-- Drop Zone -->
+                <div id="dropZone" onclick="document.getElementById('imageInput').click()" class="border-2 border-dashed border-medblue-300 bg-medblue-50/40 hover:bg-medblue-50 rounded-2xl p-6 text-center cursor-pointer transition">
+                    <input type="file" id="imageInput" accept="image/*" multiple class="hidden" onchange="handleFiles(this.files)">
+                    <svg class="w-10 h-10 text-medblue-500 mx-auto mb-2" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+                    </svg>
+                    <p class="text-sm font-semibold text-slate-700">คลิกเพื่อเลือกรูปภาพ หรือ ลากรูปมาวางที่นี่ (Drag &amp; Drop)</p>
+                    <p class="text-xs text-slate-500 mt-1">ระบบจะย่อขนาดภาพอัตโนมัติ และสามารถกดปุ่ม <strong>"วงจุดอาการ"</strong> เพื่อวงกลมสีแดงชี้จุดบนภาพได้</p>
+                </div>
+
+                <!-- Image Preview Grid -->
+                <div id="imagePreviewGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+            </div>
+        </section>
+
+        <!-- ACTION BAR: Analyze Button -->
+        <div class="flex flex-col sm:flex-row gap-3 pt-2">
+            <button id="analyzeBtn" onclick="runAnalysis()" class="flex-1 bg-gradient-to-r from-medblue-600 to-medmint-600 hover:from-medblue-700 hover:to-medmint-700 text-white font-bold py-4 px-6 rounded-2xl shadow-lg hover:shadow-xl transition flex items-center justify-center gap-2.5 text-base sm:text-lg">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z"/>
+                </svg>
+                เริ่มวิเคราะห์อาการด้วย MedScan AI
+            </button>
+            <button onclick="resetForm()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-4 px-6 rounded-2xl transition text-sm sm:text-base">
+                ล้างข้อมูลทั้งหมด
+            </button>
+        </div>
+
+        <!-- ==================== ANALYSIS RESULT SECTION ==================== -->
+        <section id="resultSection" class="hidden space-y-5 pt-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-bold text-slate-800">ผลการวิเคราะห์เบื้องต้นโดย MedScan AI</h2>
+                    <p id="resultMeta" class="text-xs text-slate-500 mt-0.5"></p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="saveToHistory()" class="bg-medmint-600 hover:bg-medmint-700 text-white px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-1.5 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0z"/>
+                        </svg>
+                        บันทึกผลลงประวัติ
+                    </button>
+                    <button onclick="prepareAndPrint()" class="bg-medblue-600 hover:bg-medblue-700 text-white px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-1.5 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0110.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0l.229 2.523a1.125 1.125 0 01-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0021 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 00-1.913-.247M6.34 18H5.25A2.25 2.25 0 013 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 011.913-.247m10.5 0a48.536 48.536 0 00-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5zm-3 0h.008v.008H15V10.5z"/>
+                        </svg>
+                        พิมพ์ใบสรุป 1 หน้า
+                    </button>
+                </div>
+            </div>
+
+            <!-- Result Content Injected Here -->
+            <div id="resultContent" class="space-y-4"></div>
+        </section>
+
+    </main>
+
+    <!-- ==================== PRINT SUMMARY LAYOUT (Only visible when printing) ==================== -->
+    <div id="printSummary" class="print-only p-2">
+        <div class="border-b-2 border-medblue-600 pb-2 mb-3 flex justify-between items-end">
+            <div>
+                <h1 class="text-xl font-bold text-medblue-700">MedScan AI — ใบสรุปอาการเบื้องต้นสำหรับแพทย์</h1>
+                <p class="text-xs text-slate-600">หมายเหตุ: เอกสารนี้จัดทำโดยผู้ป่วยเพื่อช่วยในการซักประวัติ ไม่ใช่ใบรับรองแพทย์หรือการวินิจฉัยโรค</p>
+            </div>
+            <div class="text-right text-xs text-slate-600">
+                <p id="printDate"></p>
+            </div>
+        </div>
+        <div id="printBody"></div>
+    </div>
+
+    <!-- ==================== MODAL: IMAGE ANNOTATION ==================== -->
+    <div id="annotationModal" class="hidden no-print fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden flex flex-col max-h-[92vh]">
+            <div class="bg-medblue-600 text-white px-5 py-3 flex items-center justify-between">
+                <h3 class="font-bold text-base">วงจุดอาการบนรูปภาพ (คลิกหรือแตะเพื่อวาดวงกลมสีแดง)</h3>
+                <button onclick="closeAnnotationModal()" class="text-white/80 hover:text-white text-2xl leading-none">&times;</button>
+            </div>
+            <div class="p-4 bg-slate-100 flex-1 overflow-auto flex items-center justify-center">
+                <canvas id="annotationCanvas" class="max-w-full max-h-[60vh] rounded-lg shadow bg-white cursor-crosshair touch-none"></canvas>
+            </div>
+            <div class="px-5 py-3 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <button onclick="clearAnnotations()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-4 py-2 rounded-xl text-sm font-semibold transition">
+                    ล้างวงกลมทั้งหมด
+                </button>
+                <div class="flex gap-2">
+                    <button onclick="closeAnnotationModal()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-xl text-sm font-semibold transition">
+                        ยกเลิก
+                    </button>
+                    <button onclick="saveAnnotation()" class="bg-medmint-600 hover:bg-medmint-700 text-white px-5 py-2 rounded-xl text-sm font-semibold transition">
+                        บันทึกภาพที่วงจุด
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: SYMPTOM HISTORY TRACKER ==================== -->
+    <div id="historyModal" class="hidden no-print fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden flex flex-col max-h-[85vh]">
+            <div class="bg-medmint-600 text-white px-5 py-3.5 flex items-center justify-between">
+                <h3 class="font-bold text-base">ประวัติอาการและแนวโน้ม (Symptom Tracker)</h3>
+                <button onclick="closeHistoryModal()" class="text-white/80 hover:text-white text-2xl leading-none">&times;</button>
+            </div>
+            <div id="historyList" class="p-5 overflow-y-auto flex-1 space-y-3"></div>
+            <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
+                <button onclick="clearAllHistory()" class="text-xs text-red-600 hover:text-red-700 font-semibold">ล้างประวัติทั้งหมด</button>
+                <button onclick="closeHistoryModal()" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-1.5 rounded-xl text-sm font-medium">ปิด</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== TOAST NOTIFICATION ==================== -->
+    <div id="toast" class="hidden no-print fixed bottom-5 right-5 z-50 bg-slate-800 text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium transition-opacity"></div>
+
+    <!-- ==================== JAVASCRIPT LOGIC ==================== -->
+    <script>
+        // Global State
+        let uploadedImages = []; // Array of { id, originalDataUrl, currentDataUrl }
+        let lastAnalysisResult = null;
+        let currentAnnotatingId = null;
+        let annotationBaseImage = null;
+        let annotationCircles = [];
+
+        const MAX_IMAGES = 8;
+        const HISTORY_KEY = 'medscan_ai_history_v1';
+        const API_KEY_STORAGE = 'medscan_gemini_api_key';
+
+        // Initialize on Load
+        window.onload = function() {
+            const savedKey = localStorage.getItem(API_KEY_STORAGE);
+            if (savedKey) {
+                document.getElementById('apiKeyInput').value = savedKey;
+                document.getElementById('mockModeToggle').checked = false;
+            }
+            updateHistoryCount();
+            setupDragAndDrop();
+        };
+
+        // Toast Notification (Replaces alert)
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = `no-print fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white ${isError ? 'bg-red-600' : 'bg-slate-800'}`;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3200);
+        }
+
+        // Save API Key
+        function saveApiKey() {
+            const key = document.getElementById('apiKeyInput').value.trim();
+            if (key) {
+                localStorage.setItem(API_KEY_STORAGE, key);
+                document.getElementById('mockModeToggle').checked = false;
+                showToast('บันทึก Gemini API Key ในเครื่องเรียบร้อยแล้ว');
+            } else {
+                localStorage.removeItem(API_KEY_STORAGE);
+                document.getElementById('mockModeToggle').checked = true;
+                showToast('ลบ API Key แล้ว ระบบสลับเป็นโหมดทดสอบ (Mock Demo)');
+            }
+        }
+
+        // ==================== BMI CALCULATOR (Asian Standard) ====================
+        function calculateBMI() {
+            const h = parseFloat(document.getElementById('height').value);
+            const w = parseFloat(document.getElementById('weight').value);
+            const valEl = document.getElementById('bmiValue');
+            const badgeEl = document.getElementById('bmiBadge');
+
+            if (!h || !w || h <= 0 || w <= 0) {
+                valEl.textContent = '-';
+                badgeEl.textContent = 'รอข้อมูล';
+                badgeEl.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600';
+                return null;
+            }
+
+            const bmi = w / ((h / 100) ** 2);
+            const rounded = bmi.toFixed(1);
+            valEl.textContent = rounded;
+
+            let label = '', cls = '';
+            if (bmi < 18.5) {
+                label = 'น้ำหนักน้อย / ผอม';
+                cls = 'bg-sky-100 text-sky-700';
+            } else if (bmi <= 22.9) {
+                label = 'ปกติ (สุขภาพดี)';
+                cls = 'bg-emerald-100 text-emerald-700';
+            } else if (bmi <= 24.9) {
+                label = 'ท้วม / น้ำหนักเกิน';
+                cls = 'bg-amber-100 text-amber-700';
+            } else if (bmi <= 29.9) {
+                label = 'อ้วนระดับ 1';
+                cls = 'bg-orange-100 text-orange-700';
+            } else {
+                label = 'อ้วนระดับ 2';
+                cls = 'bg-red-100 text-red-700';
+            }
+            badgeEl.textContent = label;
+            badgeEl.className = `text-xs font-semibold px-2.5 py-0.5 rounded-full ${cls}`;
+            return { value: rounded, label };
+        }
+
+        function updateSeverityLabel(val) {
+            document.getElementById('severityDisplay').textContent = `${val} / 10`;
+        }
+
+        // ==================== RULE-BASED RED-FLAG TRIAGE ====================
+        function checkRedFlags() {
+            const temp = parseFloat(document.getElementById('temp').value);
+            const sys = parseFloat(document.getElementById('bpSys').value);
+            const dia = parseFloat(document.getElementById('bpDia').value);
+            const spo2 = parseFloat(document.getElementById('spo2').value);
+            const checkedFlags = Array.from(document.querySelectorAll('.red-flag-cb:checked')).map(cb => cb.value);
+
+            const reasons = [];
+            if ((!isNaN(sys) && sys >= 180) || (!isNaN(dia) && dia >= 120)) {
+                reasons.push(`ความดันโลหิตสูงวิกฤต (${sys || '?'}/${dia || '?'} mmHg)`);
+            }
+            if (!isNaN(spo2) && spo2 < 92) {
+                reasons.push(`ออกซิเจนปลายนิ้วต่ำ (${spo2}%)`);
+            }
+            if (!isNaN(temp) && temp >= 39.5) {
+                reasons.push(`ไข้สูงมาก (${temp}°C)`);
+            }
+            if (checkedFlags.length > 0) {
+                reasons.push(`อาการเตือน: ${checkedFlags.join(', ')}`);
+            }
+
+            const banner = document.getElementById('emergencyBanner');
+            const reasonsEl = document.getElementById('emergencyReasons');
+            if (reasons.length > 0) {
+                reasonsEl.textContent = `ตรวจพบ: ${reasons.join(' • ')} — แนะนำไปห้องฉุกเฉิน (ER) หรือโทร 1669 ทันที`;
+                banner.classList.remove('hidden');
+            } else {
+                banner.classList.add('hidden');
+            }
+            return reasons;
+        }
+
+        // ==================== IMAGE UPLOAD, COMPRESSION & ANNOTATION ====================
+        function setupDragAndDrop() {
+            const dz = document.getElementById('dropZone');
+            ['dragenter', 'dragover'].forEach(evt => {
+                dz.addEventListener(evt, e => {
+                    e.preventDefault();
+                    dz.classList.add('border-medmint-500', 'bg-medmint-50');
+                });
+            });
+            ['dragleave', 'drop'].forEach(evt => {
+                dz.addEventListener(evt, e => {
+                    e.preventDefault();
+                    dz.classList.remove('border-medmint-500', 'bg-medmint-50');
+                });
+            });
+            dz.addEventListener('drop', e => {
+                handleFiles(e.dataTransfer.files);
+            });
+        }
+
+        function handleFiles(files) {
+            const fileArr = Array.from(files);
+            const remaining = MAX_IMAGES - uploadedImages.length;
+            if (remaining <= 0) {
+                showToast(`อัปโหลดได้สูงสุด ${MAX_IMAGES} รูปเท่านั้น`, true);
+                return;
+            }
+            const toProcess = fileArr.slice(0, remaining);
+            toProcess.forEach(file => {
+                if (!file.type.startsWith('image/')) return;
+                compressImage(file, 1024, 0.82).then(dataUrl => {
+                    uploadedImages.push({
+                        id: 'img_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                        originalDataUrl: dataUrl,
+                        currentDataUrl: dataUrl
+                    });
+                    renderImages();
+                });
+            });
+            document.getElementById('imageInput').value = '';
+        }
+
+        function compressImage(file, maxDim, quality) {
+            return new Promise(resolve => {
+                const reader = new FileReader();
+                reader.onload = e => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        let w = img.width, h = img.height;
+                        if (w > maxDim || h > maxDim) {
+                            if (w > h) { h = Math.round(h * (maxDim / w)); w = maxDim; }
+                            else { w = Math.round(w * (maxDim / h)); h = maxDim; }
+                        }
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function renderImages() {
+            document.getElementById('imageCounter').textContent = `${uploadedImages.length} / ${MAX_IMAGES} รูป`;
+            const grid = document.getElementById('imagePreviewGrid');
+            grid.innerHTML = uploadedImages.map((img, idx) => `
+                <div class="relative group border border-slate-200 rounded-xl overflow-hidden bg-slate-50 shadow-sm">
+                    <img src="${img.currentDataUrl}" alt="อาการรูปที่ ${idx + 1}" class="w-full h-32 object-cover">
+                    <div class="p-2 flex items-center justify-between gap-1 bg-white">
+                        <button onclick="openAnnotationModal('${img.id}')" class="flex-1 bg-medblue-50 hover:bg-medblue-100 text-medblue-700 text-xs font-semibold py-1.5 px-2 rounded-lg transition">
+                            วงจุดอาการ
+                        </button>
+                        <button onclick="removeImage('${img.id}')" class="bg-red-50 hover:bg-red-100 text-red-600 p-1.5 rounded-lg transition" title="ลบรูป">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function removeImage(id) {
+            uploadedImages = uploadedImages.filter(i => i.id !== id);
+            renderImages();
+        }
+
+        // Annotation Modal Logic
+        function openAnnotationModal(id) {
+            const imgObj = uploadedImages.find(i => i.id === id);
+            if (!imgObj) return;
+            currentAnnotatingId = id;
+            annotationCircles = [];
+
+            const canvas = document.getElementById('annotationCanvas');
+            const ctx = canvas.getContext('2d');
+            annotationBaseImage = new Image();
+            annotationBaseImage.onload = () => {
+                canvas.width = annotationBaseImage.width;
+                canvas.height = annotationBaseImage.height;
+                ctx.drawImage(annotationBaseImage, 0, 0);
+            };
+            annotationBaseImage.src = imgObj.originalDataUrl;
+
+            // Mouse & Touch events to draw red circle
+            canvas.onclick = e => addCircleFromEvent(e, canvas);
+            canvas.ontouchstart = e => {
+                e.preventDefault();
+                if (e.touches.length > 0) addCircleFromEvent(e.touches[0], canvas);
+            };
+
+            document.getElementById('annotationModal').classList.remove('hidden');
+        }
+
+        function addCircleFromEvent(evt, canvas) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const x = (evt.clientX - rect.left) * scaleX;
+            const y = (evt.clientY - rect.top) * scaleY;
+            const radius = Math.max(24, Math.min(canvas.width, canvas.height) * 0.08);
+            annotationCircles.push({ x, y, radius });
+            redrawAnnotationCanvas();
+        }
+
+        function redrawAnnotationCanvas() {
+            const canvas = document.getElementById('annotationCanvas');
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(annotationBaseImage, 0, 0);
+            annotationCircles.forEach(c => {
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, c.radius, 0, 2 * Math.PI);
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = Math.max(4, canvas.width * 0.008);
+                ctx.stroke();
+                ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+                ctx.fill();
+            });
+        }
+
+        function clearAnnotations() {
+            annotationCircles = [];
+            redrawAnnotationCanvas();
+        }
+
+        function saveAnnotation() {
+            const canvas = document.getElementById('annotationCanvas');
+            const imgObj = uploadedImages.find(i => i.id === currentAnnotatingId);
+            if (imgObj) {
+                imgObj.currentDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                renderImages();
+                showToast('บันทึกจุดที่วงกลมเรียบร้อยแล้ว');
+            }
+            closeAnnotationModal();
+        }
+
+        function closeAnnotationModal() {
+            document.getElementById('annotationModal').classList.add('hidden');
+        }
+
+        // ==================== COLLECT FORM DATA ====================
+        function collectFormData() {
+            const bmiObj = calculateBMI();
+            const redFlags = Array.from(document.querySelectorAll('.red-flag-cb:checked')).map(cb => cb.value);
+            return {
+                age: document.getElementById('age').value || '-',
+                gender: document.getElementById('gender').value,
+                ethnicity: document.getElementById('ethnicity').value || 'ไทย',
+                height: document.getElementById('height').value || '-',
+                weight: document.getElementById('weight').value || '-',
+                bmi: bmiObj ? `${bmiObj.value} (${bmiObj.label})` : '-',
+                temp: document.getElementById('temp').value || '-',
+                bpSys: document.getElementById('bpSys').value || '-',
+                bpDia: document.getElementById('bpDia').value || '-',
+                hr: document.getElementById('hr').value || '-',
+                spo2: document.getElementById('spo2').value || '-',
+                rr: document.getElementById('rr').value || '-',
+                dtx: document.getElementById('dtx').value || '-',
+                chiefComplaint: document.getElementById('chiefComplaint').value.trim(),
+                duration: document.getElementById('duration').value || '-',
+                onset: document.getElementById('onset').value,
+                severity: document.getElementById('severity').value,
+                aggravating: document.getElementById('aggravating').value || '-',
+                relieving: document.getElementById('relieving').value || '-',
+                redFlags,
+                childrenHistory: document.getElementById('childrenHistory').value || '-',
+                underlying: document.getElementById('underlying').value || '-',
+                allergies: document.getElementById('allergies').value || '-',
+                familyHistory: document.getElementById('familyHistory').value || '-',
+                smoking: document.getElementById('smoking').value || '-',
+                alcohol: document.getElementById('alcohol').value || '-',
+                medications: document.getElementById('medications').value || '-',
+                vaccines: document.getElementById('vaccines').value || '-',
+                exposure: document.getElementById('exposure').value || '-',
+                imageCount: uploadedImages.length
+            };
+        }
+
+        // ==================== AI ANALYSIS (GEMINI API & MOCK DEMO) ====================
+        async function runAnalysis() {
+            const data = collectFormData();
+            if (!data.chiefComplaint && uploadedImages.length === 0) {
+                showToast('กรุณากรอกอาการสำคัญ หรืออัปโหลดรูปภาพอย่างน้อย 1 รูป', true);
+                return;
+            }
+
+            const btn = document.getElementById('analyzeBtn');
+            const origText = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg> กำลังวิเคราะห์ข้อมูลและภาพถ่าย...`;
+
+            const mockMode = document.getElementById('mockModeToggle').checked;
+            const apiKey = document.getElementById('apiKeyInput').value.trim();
+
+            try {
+                let result;
+                if (mockMode || !apiKey) {
+                    await new Promise(r => setTimeout(r, 900));
+                    result = generateMockAnalysis(data);
+                    result.source = 'โหมดทดสอบ (Mock Demo)';
+                } else {
+                    result = await callGeminiAPI(apiKey, data, uploadedImages);
+                    result.source = 'Gemini AI (gemini-2.5-flash)';
+                }
+                lastAnalysisResult = { timestamp: new Date().toISOString(), formData: data, analysis: result };
+                renderAnalysisResult(lastAnalysisResult);
+                document.getElementById('resultSection').classList.remove('hidden');
+                document.getElementById('resultSection').scrollIntoView({ behavior: 'smooth' });
+            } catch (err) {
+                console.error(err);
+                showToast('เกิดข้อผิดพลาดในการเชื่อมต่อ API กำลังแสดงผลโหมดทดสอบแทน', true);
+                const fallback = generateMockAnalysis(data);
+                fallback.source = 'โหมดทดสอบ (Fallback เนื่องจาก API ขัดข้อง)';
+                lastAnalysisResult = { timestamp: new Date().toISOString(), formData: data, analysis: fallback };
+                renderAnalysisResult(lastAnalysisResult);
+                document.getElementById('resultSection').classList.remove('hidden');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origText;
+            }
+        }
+
+        async function callGeminiAPI(apiKey, data, images) {
+            const promptText = `คุณคือแพทย์ผู้เชี่ยวชาญในการช่วยคัดกรองอาการเบื้องต้น (MedScan AI) โปรดวิเคราะห์ข้อมูลผู้ป่วยต่อไปนี้เป็นภาษาไทย และตอบกลับเป็น JSON เท่านั้น ตามโครงสร้างที่กำหนด:
+ข้อมูลผู้ป่วย:
+- อายุ: ${data.age} ปี, เพศ: ${data.gender}, เชื้อชาติ: ${data.ethnicity}, ส่วนสูง: ${data.height} ซม., น้ำหนัก: ${data.weight} กก., BMI: ${data.bmi}
+- สัญญาณชีพ: อุณหภูมิ ${data.temp}°C, ความดัน ${data.bpSys}/${data.bpDia} mmHg, ชีพจร ${data.hr} BPM, SpO2 ${data.spo2}%, หายใจ ${data.rr} ครั้ง/นาที, DTX ${data.dtx} mg/dL
+- อาการสำคัญ: ${data.chiefComplaint} (ระยะเวลา: ${data.duration}, รูปแบบ: ${data.onset}, ความรุนแรง: ${data.severity}/10)
+- ปัจจัยกระตุ้น: ${data.aggravating} | ปัจจัยดีขึ้น: ${data.relieving}
+- อาการเตือน Red Flags: ${data.redFlags.join(', ') || 'ไม่มี'}
+- ประวัติการมีบุตร: ${data.childrenHistory} | โรคประจำตัว: ${data.underlying} | แพ้ยา/อาหาร: ${data.allergies} | พันธุกรรม: ${data.familyHistory}
+- บุหรี่: ${data.smoking} | แอลกอฮอล์: ${data.alcohol} | ยาปัจจุบัน: ${data.medications} | วัคซีน: ${data.vaccines} | ความเสี่ยงสิ่งแวดล้อม: ${data.exposure}
+
+จงตอบกลับเป็น JSON รูปแบบนี้เท่านั้น:
+{
+  "hardData": [{"label": "ชื่อค่า", "value": "ค่าที่กรอก", "status": "ปกติ หรือ เฝ้าระวัง หรือ วิกฤต", "level": "normal|warning|danger"}],
+  "hypotheses": [
+    {"name": "ชื่อโรค (ภาษาไทยและอังกฤษ)", "probability": "ความเป็นไปได้สูง/ปานกลาง/ต่ำ", "searchQuery": "คำค้นหาภาพโรค", "match": "เหตุผลที่สอดคล้อง", "mismatch": "เหตุผลที่ไม่สอดคล้องหรือต้องระวัง"}
+  ],
+  "missingInfo": ["คำถามหรือการตรวจแล็บที่ควรทำเพิ่ม"],
+  "urgencyLevel": "home|clinic|er",
+  "urgencyTitle": "หัวข้อระดับความเร่งด่วน",
+  "advice": ["คำแนะนำการดูแลเบื้องต้น"]
+}`;
+
+            const parts = [{ text: promptText }];
+            images.forEach(img => {
+                const base64 = img.currentDataUrl.split(',')[1];
+                parts.push({ inline_data: { mime_type: 'image/jpeg', data: base64 } });
+            });
+
+            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts }],
+                    generationConfig: { responseMimeType: 'application/json' }
+                })
+            });
+
+            if (!res.ok) throw new Error('Gemini API Error: ' + res.status);
+            const json = await res.json();
+            const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+            return JSON.parse(rawText);
+        }
+
+        function generateMockAnalysis(data) {
+            const temp = parseFloat(data.temp);
+            const sys = parseFloat(data.bpSys);
+            const dia = parseFloat(data.bpDia);
+            const spo2 = parseFloat(data.spo2);
+            const redFlagReasons = checkRedFlags();
+
+            const hardData = [
+                { label: 'BMI (เกณฑ์เอเชีย)', value: data.bmi, status: data.bmi === '-' ? 'ไม่ได้ระบุ' : (data.bmi.includes('ปกติ') ? 'ปกติ' : 'เฝ้าระวัง'), level: data.bmi.includes('ปกติ') ? 'normal' : 'warning' },
+                { label: 'อุณหภูมิร่างกาย', value: data.temp !== '-' ? `${data.temp} °C` : '-', status: isNaN(temp) ? 'ไม่ได้ระบุ' : (temp >= 39.5 ? 'ไข้สูงวิกฤต' : temp >= 37.5 ? 'มีไข้' : 'ปกติ'), level: isNaN(temp) ? 'normal' : (temp >= 39.5 ? 'danger' : temp >= 37.5 ? 'warning' : 'normal') },
+                { label: 'ความดันโลหิต', value: `${data.bpSys}/${data.bpDia} mmHg`, status: (sys >= 180 || dia >= 120) ? 'สูงวิกฤต' : (sys >= 140 || dia >= 90) ? 'ค่อนข้างสูง' : 'ปกติ/ไม่ได้ระบุ', level: (sys >= 180 || dia >= 120) ? 'danger' : (sys >= 140 || dia >= 90) ? 'warning' : 'normal' },
+                { label: 'ออกซิเจนปลายนิ้ว (SpO2)', value: data.spo2 !== '-' ? `${data.spo2}%` : '-', status: isNaN(spo2) ? 'ไม่ได้ระบุ' : (spo2 < 92 ? 'ต่ำวิกฤต' : spo2 < 95 ? 'เฝ้าระวัง' : 'ปกติ'), level: isNaN(spo2) ? 'normal' : (spo2 < 92 ? 'danger' : spo2 < 95 ? 'warning' : 'normal') }
+            ];
+
+            const cc = (data.chiefComplaint || '').toLowerCase();
+            let hypotheses;
+            if (cc.includes('ผื่น') || cc.includes('คัน') || cc.includes('ตุ่ม') || data.imageCount > 0) {
+                hypotheses = [
+                    { name: 'ผื่นผิวหนังอักเสบจากภูมิแพ้สัมผัส (Contact Dermatitis)', probability: 'ความเป็นไปได้สูง', searchQuery: 'contact dermatitis skin rash medical', match: 'มีอาการทางผิวหนัง/ผื่นคัน หรือมีภาพถ่ายประกอบชัดเจน', mismatch: 'ต้องซักประวัติการสัมผัสสารเคมี เครื่องสำอาง หรือแมลงเพิ่มเติม' },
+                    { name: 'ลมพิษเฉียบพลัน (Acute Urticaria)', probability: 'ความเป็นไปได้ปานกลาง', searchQuery: 'acute urticaria hives skin', match: 'มักเกิดขึ้นเร็วและมีอาการคันเด่นชัด', mismatch: 'ผื่นลมพิษมักยุบหายได้เองภายใน 24 ชม. และเปลี่ยนตำแหน่งได้' }
+                ];
+            } else if (cc.includes('ไข้') || cc.includes('ไอ') || cc.includes('เจ็บคอ')) {
+                hypotheses = [
+                    { name: 'การติดเชื้อทางเดินหายใจส่วนบน (Acute URI / ไข้หวัด)', probability: 'ความเป็นไปได้สูง', searchQuery: 'upper respiratory tract infection pharyngitis', match: 'สอดคล้องกับอาการไข้ ไอ หรือเจ็บคอที่มักเป็นในระยะไม่กี่วัน', mismatch: 'ควรตรวจเพิ่มเติมเพื่อแยกไข้หวัดใหญ่หรือโควิด-19' },
+                    { name: 'ไข้หวัดใหญ่ (Influenza)', probability: 'ความเป็นไปได้ปานกลาง', searchQuery: 'influenza symptoms chart', match: 'มักมีไข้สูง ปวดเมื่อยตามตัว อ่อนเพลีย', mismatch: 'ต้องยืนยันด้วยชุดตรวจ ATK หรือ Flu Test' }
+                ];
+            } else {
+                hypotheses = [
+                    { name: 'กลุ่มอาการความเครียด / พักผ่อนไม่เพียงพอ หรือปวดเมื่อยกล้ามเนื้อ', probability: 'ความเป็นไปได้ปานกลาง', searchQuery: 'tension headache muscle strain medical illustration', match: `ระดับความรุนแรง ${data.severity}/10 อาการ "${data.chiefComplaint || 'ตามที่ระบุ'}"`, mismatch: 'จำเป็นต้องตรวจร่างกายโดยแพทย์เพื่อแยกสาเหตุเฉพาะจุด' },
+                    { name: 'ภาวะร่างกายขาดน้ำหรือเกลือแร่ไม่สมดุล', probability: 'ความเป็นไปได้ต่ำ-ปานกลาง', searchQuery: 'dehydration symptoms medical chart', match: 'สามารถกระตุ้นให้เกิดอาการอ่อนเพลีย เวียนศีรษะ หรือปวดศีรษะได้', mismatch: 'ต้องประเมินปริมาณน้ำที่ดื่มและปัสสาวะต่อวัน' }
+                ];
+            }
+
+            let urgencyLevel = 'home', urgencyTitle = 'ดูแลเบื้องต้นที่บ้านและสังเกตอาการ';
+            if (redFlagReasons.length > 0 || parseInt(data.severity) >= 8) {
+                urgencyLevel = 'er';
+                urgencyTitle = 'ควรไปโรงพยาบาล / ห้องฉุกเฉิน (ER) ทันที';
+            } else if (parseInt(data.severity) >= 5 || (temp >= 38.0)) {
+                urgencyLevel = 'clinic';
+                urgencyTitle = 'แนะนำพบแพทย์ตามนัดหรือคลินิกใกล้บ้าน';
+            }
+
+            return {
+                hardData,
+                hypotheses,
+                missingInfo: [
+                    'ประวัติการรับประทานยาแก้ปวด/ยาลดไข้ หรือยาทาผิวหนังก่อนหน้านี้',
+                    'อาการร่วมอื่นๆ เช่น คลื่นไส้ อาเจียน ท้องเสีย หรือต่อมน้ำเหลืองโต',
+                    'การตรวจเพิ่มเติมที่ควรปรึกษาแพทย์: CBC (ความสมบูรณ์ของเม็ดเลือด) หรือชุดตรวจเฉพาะทางตามอาการ'
+                ],
+                urgencyLevel,
+                urgencyTitle,
+                advice: [
+                    'พักผ่อนให้เพียงพอและดื่มน้ำสะอาดให้มาก',
+                    'หลีกเลี่ยงปัจจัยกระตุ้นที่ทำให้อาการแย่ลง',
+                    'หากมีอาการแย่ลง มีไข้สูง หายใจลำบาก หรืออาการเตือน Red Flags ให้รีบไปพบแพทย์ทันที'
+                ]
+            };
+        }
+
+        function getMedicalSvg() {
+            return `<svg class="w-12 h-12 text-medblue-600 shrink-0 bg-medblue-50 p-2 rounded-xl border border-medblue-100" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+                <circle cx="12" cy="12" r="9" stroke-opacity="0.35"/>
+            </svg>`;
+        }
+
+        function renderAnalysisResult(record) {
+            const { analysis, timestamp } = record;
+            document.getElementById('resultMeta').textContent = `วิเคราะห์เมื่อ: ${new Date(timestamp).toLocaleString('th-TH')} • แหล่งข้อมูล: ${analysis.source}`;
+
+            const badgeMap = {
+                normal: 'bg-emerald-100 text-emerald-700',
+                warning: 'bg-amber-100 text-amber-700',
+                danger: 'bg-red-100 text-red-700'
+            };
+            const urgencyMap = {
+                home: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+                clinic: 'bg-amber-50 border-amber-200 text-amber-900',
+                er: 'bg-red-50 border-red-300 text-red-900'
+            };
+
+            const html = `
+                <!-- 1. Hard Data -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                    <h3 class="font-bold text-slate-800 text-base mb-3 flex items-center gap-2">
+                        <span class="bg-medblue-600 text-white text-xs w-6 h-6 rounded-full flex items-center justify-center">1</span>
+                        ข้อเท็จจริงจากข้อมูลที่กรอก (Hard Data)
+                    </h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        ${(analysis.hardData || []).map(item => `
+                            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                                <p class="text-xs text-slate-500">${item.label}</p>
+                                <p class="font-bold text-slate-800 text-sm mt-0.5">${item.value}</p>
+                                <span class="inline-block mt-1.5 text-xs font-semibold px-2 py-0.5 rounded-full ${badgeMap[item.level] || badgeMap.normal}">${item.status}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+
+                <!-- 2. Hypotheses -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                    <h3 class="font-bold text-slate-800 text-base mb-3 flex items-center gap-2">
+                        <span class="bg-medmint-600 text-white text-xs w-6 h-6 rounded-full flex items-center justify-center">2</span>
+                        สมมติฐานโรคที่เข้าข่าย (เรียงตามความเป็นไปได้)
+                    </h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        ${(analysis.hypotheses || []).map(h => `
+                            <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/60 flex flex-col justify-between gap-3">
+                                <div class="flex items-start gap-3">
+                                    ${getMedicalSvg()}
+                                    <div>
+                                        <span class="text-xs font-semibold text-medmint-700 bg-medmint-100 px-2 py-0.5 rounded-full">${h.probability}</span>
+                                        <h4 class="font-bold text-slate-800 text-sm sm:text-base mt-1">${h.name}</h4>
+                                    </div>
+                                </div>
+                                <div class="text-xs sm:text-sm space-y-1.5 text-slate-700">
+                                    <p><strong class="text-emerald-700">สอดคล้อง:</strong> ${h.match}</p>
+                                    <p><strong class="text-amber-700">ข้อควรระวัง/ไม่สอดคล้อง:</strong> ${h.mismatch}</p>
+                                </div>
+                                <a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(h.searchQuery || h.name)}" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-medblue-50 text-medblue-700 border border-medblue-200 text-xs font-semibold py-2 px-3 rounded-xl transition">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/>
+                                    </svg>
+                                    ค้นหาภาพอ้างอิงโรคจริงบน Google Images
+                                </a>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+
+                <!-- 3. Missing Info -->
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                    <h3 class="font-bold text-slate-800 text-base mb-2.5 flex items-center gap-2">
+                        <span class="bg-medblue-600 text-white text-xs w-6 h-6 rounded-full flex items-center justify-center">3</span>
+                        สิ่งที่ยังขาดและควรตรวจเพิ่ม
+                    </h3>
+                    <ul class="list-disc list-inside space-y-1.5 text-sm text-slate-700">
+                        ${(analysis.missingInfo || []).map(m => `<li>${m}</li>`).join('')}
+                    </ul>
+                </div>
+
+                <!-- 4. Advice & Urgency -->
+                <div class="rounded-2xl border p-5 shadow-sm ${urgencyMap[analysis.urgencyLevel] || urgencyMap.home}">
+                    <h3 class="font-bold text-base mb-1 flex items-center gap-2">
+                        <span class="bg-slate-800 text-white text-xs w-6 h-6 rounded-full flex items-center justify-center">4</span>
+                        คำแนะนำการดูแลเบื้องต้น — ${analysis.urgencyTitle}
+                    </h3>
+                    <ul class="list-disc list-inside space-y-1 text-sm mt-2">
+                        ${(analysis.advice || []).map(a => `<li>${a}</li>`).join('')}
+                    </ul>
+                </div>
+            `;
+            document.getElementById('resultContent').innerHTML = html;
+        }
+
+        // ==================== SYMPTOM TRACKER (localStorage) ====================
+        function getHistory() {
+            try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; }
+            catch { return []; }
+        }
+
+        function saveToHistory() {
+            if (!lastAnalysisResult) {
+                showToast('ยังไม่มีผลการวิเคราะห์ให้บันทึก', true);
+                return;
+            }
+            const history = getHistory();
+            history.unshift(lastAnalysisResult);
+            localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 30)));
+            updateHistoryCount();
+            showToast('บันทึกผลการประเมินลงประวัติเรียบร้อยแล้ว');
+        }
+
+        function updateHistoryCount() {
+            document.getElementById('historyCount').textContent = getHistory().length;
+        }
+
+        function openHistoryModal() {
+            const history = getHistory();
+            const list = document.getElementById('historyList');
+            if (history.length === 0) {
+                list.innerHTML = `<p class="text-center text-slate-500 text-sm py-8">ยังไม่มีประวัติการประเมินอาการ</p>`;
+            } else {
+                list.innerHTML = history.map((item, idx) => {
+                    const prev = history[idx + 1];
+                    let trendBadge = `<span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">รายการแรก</span>`;
+                    if (prev) {
+                        const diff = parseInt(item.formData.severity) - parseInt(prev.formData.severity);
+                        if (diff < 0) trendBadge = `<span class="text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-semibold">ดีขึ้น (${diff})</span>`;
+                        else if (diff > 0) trendBadge = `<span class="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-semibold">แย่ลง (+${diff})</span>`;
+                        else trendBadge = `<span class="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-semibold">คงที่</span>`;
+                    }
+                    return `
+                        <div class="border border-slate-200 rounded-xl p-3.5 bg-slate-50 space-y-1.5">
+                            <div class="flex justify-between items-center gap-2">
+                                <span class="text-xs font-semibold text-medblue-700">${new Date(item.timestamp).toLocaleString('th-TH')}</span>
+                                ${trendBadge}
+                            </div>
+                            <p class="text-sm font-bold text-slate-800">${item.formData.chiefComplaint || 'ไม่มีข้อความอาการ'}</p>
+                            <p class="text-xs text-slate-600">ความรุนแรง: ${item.formData.severity}/10 • อุณหภูมิ: ${item.formData.temp}°C • ความดัน: ${item.formData.bpSys}/${item.formData.bpDia} • SpO2: ${item.formData.spo2}%</p>
+                            <div class="flex justify-end">
+                                <button onclick="deleteHistoryItem(${idx})" class="text-xs text-red-600 hover:underline">ลบรายการนี้</button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+            document.getElementById('historyModal').classList.remove('hidden');
+        }
+
+        function deleteHistoryItem(idx) {
+            const history = getHistory();
+            history.splice(idx, 1);
+            localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+            updateHistoryCount();
+            openHistoryModal();
+        }
+
+        function clearAllHistory() {
+            localStorage.removeItem(HISTORY_KEY);
+            updateHistoryCount();
+            openHistoryModal();
+            showToast('ล้างประวัติทั้งหมดแล้ว');
+        }
+
+        function closeHistoryModal() {
+            document.getElementById('historyModal').classList.add('hidden');
+        }
+
+        // ==================== PRINT 1-PAGE SUMMARY ====================
+        function prepareAndPrint() {
+            const data = collectFormData();
+            document.getElementById('printDate').textContent = `พิมพ์เมื่อ: ${new Date().toLocaleString('th-TH')}`;
+
+            const imgGrid = uploadedImages.length > 0 ? `
+                <div class="print-card">
+                    <h2 class="font-bold text-medblue-700 mb-1.5">รูปภาพอาการประกอบ (${uploadedImages.length} รูป)</h2>
+                    <div class="grid grid-cols-4 gap-2">
+                        ${uploadedImages.map((img, i) => `
+                            <div class="border border-slate-300 rounded overflow-hidden">
+                                <img src="${img.currentDataUrl}" class="w-full h-24 object-cover">
+                                <p class="text-center text-[10px] py-0.5 bg-slate-50">รูปที่ ${i + 1}</p>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            ` : '';
+
+            const aiSummary = lastAnalysisResult ? `
+                <div class="print-card">
+                    <h2 class="font-bold text-medblue-700 mb-1">สรุปผลการวิเคราะห์เบื้องต้น (MedScan AI)</h2>
+                    <p><strong>ระดับความเร่งด่วน:</strong> ${lastAnalysisResult.analysis.urgencyTitle}</p>
+                    <p><strong>สมมติฐานที่เข้าข่าย:</strong> ${(lastAnalysisResult.analysis.hypotheses || []).map(h => h.name).join(' | ')}</p>
+                    <p><strong>คำแนะนำ:</strong> ${(lastAnalysisResult.analysis.advice || []).join(' • ')}</p>
+                </div>
+            ` : '';
+
+            document.getElementById('printBody').innerHTML = `
+                <div class="print-card grid grid-cols-2 gap-2">
+                    <div>
+                        <h2 class="font-bold text-medblue-700">ข้อมูลพื้นฐาน</h2>
+                        <p>อายุ: ${data.age} ปี | เพศ: ${data.gender} | เชื้อชาติ: ${data.ethnicity}</p>
+                        <p>ส่วนสูง: ${data.height} ซม. | น้ำหนัก: ${data.weight} กก. | BMI: ${data.bmi}</p>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-medblue-700">สัญญาณชีพ (Vital Signs)</h2>
+                        <p>อุณหภูมิ: ${data.temp}°C | ความดัน: ${data.bpSys}/${data.bpDia} mmHg</p>
+                        <p>ชีพจร: ${data.hr} BPM | SpO2: ${data.spo2}% | หายใจ: ${data.rr}/นาที | DTX: ${data.dtx}</p>
+                    </div>
+                </div>
+                <div class="print-card">
+                    <h2 class="font-bold text-medblue-700">อาการสำคัญ (OPQRST)</h2>
+                    <p><strong>อาการ:</strong> ${data.chiefComplaint || '-'} (ระยะเวลา: ${data.duration} | รูปแบบ: ${data.onset} | ความรุนแรง: ${data.severity}/10)</p>
+                    <p><strong>กระตุ้น/ดีขึ้น:</strong> แย่ลงเมื่อ ${data.aggravating} | ดีขึ้นเมื่อ ${data.relieving}</p>
+                    <p><strong>อาการเตือน Red Flags:</strong> ${data.redFlags.length ? data.redFlags.join(', ') : 'ไม่พบ'}</p>
+                </div>
+                <div class="print-card">
+                    <h2 class="font-bold text-medblue-700">ประวัติสุขภาพและปัจจัยเสี่ยง</h2>
+                    <p>โรคประจำตัว: ${data.underlying} | แพ้ยา/อาหาร: ${data.allergies} | กรรมพันธุ์: ${data.familyHistory}</p>
+                    <p>ยาปัจจุบัน: ${data.medications} | วัคซีนล่าสุด: ${data.vaccines}</p>
+                    <p>การมีบุตร: ${data.childrenHistory} | บุหรี่: ${data.smoking} | แอลกอฮอล์: ${data.alcohol}</p>
+                    <p>ความเสี่ยงสิ่งแวดล้อม: ${data.exposure}</p>
+                </div>
+                ${aiSummary}
+                ${imgGrid}
+            `;
+            window.print();
+        }
+
+        function resetForm() {
+            document.querySelectorAll('input[type=text], input[type=number], textarea').forEach(el => {
+                if (el.id !== 'apiKeyInput' && el.id !== 'ethnicity') el.value = '';
+            });
+            document.querySelectorAll('.red-flag-cb').forEach(cb => cb.checked = false);
+            document.getElementById('severity').value = 3;
+            updateSeverityLabel(3);
+            uploadedImages = [];
+            renderImages();
+            calculateBMI();
+            checkRedFlags();
+            document.getElementById('resultSection').classList.add('hidden');
+            showToast('ล้างข้อมูลในฟอร์มเรียบร้อยแล้ว');
+        }
+    </script>
+</body>
+</html>
